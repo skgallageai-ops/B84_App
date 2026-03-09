@@ -70,10 +70,41 @@ export const DEFAULT_DROPDOWN_DATA: DropdownData = {
   manpowerRoles: [
     'Site Engineer', 'Technical Officer', 'Foreman', 'Supervisor', 'Surveyor', 'Survey Assistant', 'Machine Operator', 'Driver', 'Skilled Labour', 'Semi-Skilled Labour', 'Unskilled Labour', 'Flagman', 'Security Officer'
   ],
-  materials: [
-    'Asphalt Wearing Course', 'Asphalt Binder Course', 'Sub-Base Material', 'Shoulder Material', 'ABC Material', 'Rubble ( 150-225mm)', '19mm Aggregate', 'Cement', 'Sand', 'Quarry Dust', 'CSS 1', 'CRS 1', 'T10 Steel', 'Y12 Steel', 'Y16 Steel', 'Y20 Steel', 'Mild Steel', 'Binding wire', '75mm dia PVC pipe', 'Traffic Sign - 0.5m2', 'Kerb - Standard', 'Paving blocks (225x110x80mm)', 'Bollards - Flexible', 'Plywood 15mm Thick', 'Timber (2x4)', 'Timber (2x2)', 'Fixing Bolts (10 uses)', 'Wire Nails', 'Mold oil', 'Thomo plastic material', 'Glass baeds', 'Asphalt cutting Wheel', 'Coconut oil', 'Concrete G-15', 'Concrete G-25'
-  ],
-  units: [
-    'Nr', 'Cu.m', 'Sq.m', 'm', 'MT', 'Kg', 'Ltr', '50 KG', 'Hr', 'Day', 'L.S.', 'Km', 'PS', 'Nos', 'Month', 'lm', 'L.m', 'Bar'
-  ]
+ materials: [
+  { name: 'Asphalt Wearing Course', unit: 'Ton' },
+  { name: 'Asphalt Binder Course', unit: 'Ton' },
+  { name: 'Sub-Base Material', unit: 'Cu.m' },
+  { name: 'Shoulder Material', unit: 'Cu.m' },
+  { name: 'ABC Material', unit: 'Cu.m' },
+  { name: 'Rubble ( 150-225mm)', unit: 'Cu.m' },
+  { name: '19mm Aggregate', unit: 'Cu.m' },
+  { name: 'Cement', unit: 'Bag' },
+  { name: 'Sand', unit: 'Cu.m' },
+  { name: 'Quarry Dust', unit: 'Cu.m' },
+  { name: 'CSS 1', unit: 'Ltr' },
+  { name: 'CRS 1', unit: 'Ltr' },
+  { name: 'T10 Steel', unit: 'Bar' },
+  { name: 'Y12 Steel', unit: 'Bar' },
+  { name: 'Y16 Steel', unit: 'Bar' },
+  { name: 'Y20 Steel', unit: 'Bar' },
+  { name: 'Mild Steel', unit: 'Bar' },
+  { name: 'Binding wire', unit: 'Kg' },
+  { name: '75mm dia PVC pipe', unit: 'm' },
+  { name: 'Traffic Sign - 0.5m2', unit: 'Nr' },
+  { name: 'Kerb - Standard', unit: 'lm' },
+  { name: 'Paving blocks (225x110x80mm)', unit: 'Sq.m' },
+  { name: 'Bollards - Flexible', unit: 'Nr' },
+  { name: 'Plywood 15mm Thick', unit: 'Sq.m' },
+  { name: 'Timber (2x4)', unit: 'm' },
+  { name: 'Timber (2x2)', unit: 'm' },
+  { name: 'Fixing Bolts (10 uses)', unit: 'Nr' },
+  { name: 'Wire Nails', unit: 'Kg' },
+  { name: 'Mold oil', unit: 'Ltr' },
+  { name: 'Thomo plastic material', unit: 'Kg' },
+  { name: 'Glass beads', unit: 'Kg' },
+  { name: 'Asphalt cutting Wheel', unit: 'Nr' },
+  { name: 'Coconut oil', unit: 'Ltr' },
+  { name: 'Concrete G-15', unit: 'Cu.m' },
+  { name: 'Concrete G-25', unit: 'Cu.m' },
+ ]
 };

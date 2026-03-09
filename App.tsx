@@ -1,3 +1,6 @@
+import { auth } from './firebase';
+
+console.log("Firebase Auth ready:", auth);
 
 import React, { useState, useEffect, useRef } from 'react';
 import { 
@@ -58,6 +61,25 @@ const getCurrentDate = () => {
   return now.toISOString().split('T')[0];
 };
 
+const formatChainage = (input) => {
+  if (!input) return '';
+
+  if (input.includes('+')) {
+    return input.trim();
+  }
+
+  let clean = input.replace(/\D/g, '');
+  if (clean.length === 0) return '';
+
+  if (clean.length > 3) {
+    const km = clean.slice(0, -3);
+    const m = clean.slice(-3);
+    return `${km}+${m}`;
+  }
+
+  return `0+${clean.padStart(3, '0')}`;
+};
+
 const formatChainageDisplay = (val: string) => {
   if (!val) return '';
   const clean = val.replace(/\+/g, '');
@@ -80,9 +102,9 @@ const SmartSelect = ({
   autoFocus = false,
   themeColor = 'blue'
 }: { 
-  options: (string | ActivityOption)[], 
+  options: (string | ActivityOption | {name: string, unit: string})[], 
   value: string, 
-  onChange: (val: string, extra?: ActivityOption) => void, 
+  onChange: (val: string, extra?: any) => void, 
   placeholder: string, 
   label: string,
   autoFocus?: boolean,
@@ -110,7 +132,9 @@ const SmartSelect = ({
   }, []);
 
   const filteredOptions = options.filter(option => {
-    const text = typeof option === 'string' ? option : `${option.boqItem} ${option.activityCode} ${option.description}`;
+    const text = typeof option === 'string' 
+      ? option 
+      : `${option.name || option.boqItem || ''} ${option.activityCode || ''} ${option.description || option.unit || ''}`;
     return text.toLowerCase().includes(query.toLowerCase());
   });
 
@@ -122,15 +146,40 @@ const SmartSelect = ({
     <div className="relative" ref={containerRef}>
       <label className="block text-[10px] font-black text-slate-300 mb-1 ml-1 uppercase tracking-[0.15em]">{label}</label>
       <div className="relative">
-        <input 
-          ref={inputRef}
-          type="text" 
-          value={query} 
-          onChange={(e) => { setQuery(e.target.value); onChange(e.target.value); setIsOpen(true); }} 
-          onFocus={() => setIsOpen(true)} 
-          className={`w-full bg-slate-800 border-2 border-slate-700/50 p-3 pr-10 rounded-2xl ${focusBorderClass} outline-none transition-all font-bold text-slate-100 placeholder:text-slate-600 text-sm shadow-inner`} 
-          placeholder={placeholder} 
-        />
+       
+	<input
+  ref={inputRef}
+  type="text"
+  value={query}
+  onChange={(e) => {
+    const newValue = e.target.value;
+    setQuery(newValue);
+    onChange(newValue);
+    setIsOpen(true);  // list open කරන්න
+  }}
+  onFocus={() => setIsOpen(true)}  // focus වුණාම list open කරන්න, keyboard open වෙන්න ඉඩ දෙන්න
+  onClick={() => setIsOpen(true)}  // click කළාම list open කරන්ਨ, keyboard open වෙන්න ඉඩ දෙන්න
+  className={`w-full bg-slate-800 border-2 border-slate-700/50 p-3 pr-10 rounded-2xl ${focusBorderClass} outline-none transition-all font-bold text-slate-100 placeholder:text-slate-600 text-sm shadow-inner cursor-text`}
+  placeholder={placeholder}
+  readOnly={false}  // readOnly false කරලා තියෙන්න ඕනේ – typing allow කරන්න
+/>
+
+	{query && (
+  <button
+    type="button"
+    onClick={() => {
+      setQuery('');
+      onChange('');               // parent component එකට empty value යවනවා
+      if (inputRef.current) {
+        inputRef.current.focus(); // focus ආයෙත් input එකට දානවා
+      }
+    }}
+    className="absolute right-10 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors p-1 rounded-full hover:bg-slate-700/50"
+  >
+    <X size={18} />
+  </button>
+)}
+
         <div className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none">
           <ChevronDown className={`${isOpen ? 'rotate-180' : ''} transition-transform`} size={16} />
         </div>
@@ -138,10 +187,17 @@ const SmartSelect = ({
       {isOpen && (
         <div className="absolute z-[200] mt-1 w-full bg-slate-800 rounded-2xl shadow-2xl border border-slate-700 max-h-[450px] overflow-y-auto py-2 ring-1 ring-white/10 animate-in fade-in zoom-in-95 duration-200">
           {filteredOptions.length > 0 ? filteredOptions.map((opt, i) => {
-            const displayVal = typeof opt === 'string' ? opt : opt.description;
+            const displayVal = typeof opt === 'string' ? opt : (opt.description || opt.name);
             return (
-              <button key={i} type="button" onClick={() => { onChange(displayVal, typeof opt !== 'string' ? opt : undefined); setQuery(displayVal); setIsOpen(false); }} className={`w-full text-left px-4 py-3 ${hoverBgClass} transition-colors border-b border-slate-700/50 last:border-0`} >
-                {typeof opt !== 'string' && (
+              <button key={i} type="button" 
+	onClick={() => {
+  	  onChange(displayVal, typeof opt !== 'string' ? opt : undefined);
+  	  setQuery(displayVal);           // query එකත් selected value එකටම set කරනවා
+  	  setIsOpen(false);
+	}}
+
+	 className={`w-full text-left px-4 py-3 ${hoverBgClass} transition-colors border-b border-slate-700/50 	last:border-0`} >
+                {typeof opt !== 'string' && 'boqItem' in opt && (
                   <div className="flex gap-2 mb-0.5">
                     <span className={`text-[8px] font-black ${textHighlightClass} uppercase tracking-tighter`}>BOQ: {opt.boqItem}</span>
                     <span className="text-[8px] font-black text-slate-500 uppercase tracking-tighter">Code: {opt.activityCode}</span>
@@ -176,6 +232,7 @@ export default function App() {
   
   const [newSettingVal, setNewSettingVal] = useState("");
   const [newActivity, setNewActivity] = useState({ boq: "", code: "", desc: "" });
+  const [newMaterial, setNewMaterial] = useState({ name: "", unit: "" });
   const [lastAddedId, setLastAddedId] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [confirmingClear, setConfirmingClear] = useState(false);
@@ -186,14 +243,16 @@ export default function App() {
   });
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [tempManpower, setTempManpower] = useState<Manpower>({ role: '', quantity: 1 });
-  const [tempMachinery, setTempMachinery] = useState<Machinery & { startTime: string; endTime: string }>({ 
+  const [tempMachinery, setTempMachinery] = useState<Machinery>({ 
     type: '', 
     hours: 1,
     startTime: getCurrentTime(),
     endTime: getCurrentTime()
   });
+  
   const [tempMaterial, setTempMaterial] = useState<Material>({ name: '', quantity: 1, unit: 'nos' });
-  const [formData, setFormData] = useState<Partial<ActivityRecord>>({
+  const resetForm = () => {
+  setFormData({
     date: getCurrentDate(),
     userName: userName,
     startTime: getCurrentTime(),
@@ -201,8 +260,38 @@ export default function App() {
     startChainage: '24+950',
     endChainage: '28+180',
     side: 'B/S',
-    machinery: [], manpower: [], materials: [], images: []
+    activity: '',
+    boqItem: '',
+    activityCode: '',
+    activityNote: '',
+    machinery: [],
+    manpower: [],
+    materials: [],
+    images: []
   });
+  setTempManpower({ role: '', quantity: 1 });
+  setTempMachinery({ type: '', hours: 1, startTime: getCurrentTime(), endTime: getCurrentTime() });
+  setTempMaterial({ name: '', quantity: 1, unit: 'nos' });
+  setCurrentStep(0);
+};
+
+  const [formData, setFormData] = useState<Partial<ActivityRecord>>({
+  date: getCurrentDate(),
+  userName: userName,
+  startTime: getCurrentTime(),
+  endTime: getCurrentTime(),
+  startChainage: '24+950',
+  endChainage: '28+180',
+  side: 'B/S',
+  activity: '',             
+  boqItem: '',              
+  activityCode: '',         
+  activityNote: '',         
+  machinery: [],
+  manpower: [],
+  materials: [],
+  images: []
+});
 
   const themeColor = activeTab === 'Programme' ? 'violet' : 'blue';
   const themeBg = activeTab === 'Programme' ? 'bg-violet-600' : 'bg-blue-600';
@@ -244,6 +333,14 @@ export default function App() {
     }
   }, [isDarkMode]);
 
+  useEffect(() => {
+    setTempMachinery(prev => ({
+      ...prev,
+      startTime: formData.startTime || getCurrentTime(),
+      endTime: formData.endTime || getCurrentTime()
+    }));
+  }, [formData.startTime, formData.endTime]);
+
   const refreshList = () => {
     const data = storageService.getRecords();
     setRecords([...data]);
@@ -264,6 +361,7 @@ export default function App() {
       boqItem: formData.boqItem || 'N/A',
       activityCode: formData.activityCode || 'N/A',
       activity: formData.activity || '',
+      activityNote: formData.activityNote || '',
       side: formData.side as any || 'B/S',
       startChainage: formData.startChainage || '',
       endChainage: formData.endChainage || '',
@@ -280,24 +378,20 @@ export default function App() {
     refreshList();
     setLastAddedId(newRecord.id);
     
-    if (continueAdding) {
-      // Reset form but keep user name and date
-      setFormData({
-        date: formData.date,
-        userName: formData.userName,
-        startTime: getCurrentTime(),
-        endTime: getCurrentTime(),
-        startChainage: formData.startChainage,
-        endChainage: formData.endChainage,
-        side: formData.side,
-        machinery: [], manpower: [], materials: [], images: []
-      });
-      setCurrentStep(0);
-      alert("✅ Entry saved! Add another one.");
-    } else {
-      setIsAdding(false);
-      setCurrentStep(0);
-    }
+if (continueAdding) {
+  resetForm();
+  setFormData(prev => ({
+    ...prev,
+    date: formData.date,
+    userName: formData.userName,
+    startChainage: formData.startChainage,
+    endChainage: formData.endChainage,
+    side: formData.side
+  }));
+} else {
+  setIsAdding(false);
+  resetForm();  // main page එකට යනකොටත් සේරම clear කරන්න
+}
   };
 
   const handleConvertToProgress = (progRecord: ActivityRecord) => {
@@ -421,9 +515,14 @@ export default function App() {
       const next = { ...dropdowns, activities: [...dropdowns.activities, { boqItem: newActivity.boq, activityCode: newActivity.code, description: newActivity.desc }] };
       updateDropdowns(next);
       setNewActivity({ boq: "", code: "", desc: "" });
+    } else if (settingsCategory === 'Materials') {
+      if (!newMaterial.name || !newMaterial.unit) return;
+      const next = { ...dropdowns, materials: [...(dropdowns.materials as {name: string, unit: string}[]), { name: newMaterial.name.trim(), unit: newMaterial.unit.trim() }] };
+      updateDropdowns(next);
+      setNewMaterial({ name: "", unit: "" });
     } else {
       if (!newSettingVal.trim()) return;
-      const key = settingsCategory === 'Machinery' ? 'machineryTypes' : (settingsCategory === 'Materials' ? 'materials' : 'manpowerRoles');
+      const key = settingsCategory === 'Machinery' ? 'machineryTypes' : 'manpowerRoles';
       const next = { ...dropdowns, [key]: [...(dropdowns as any)[key], newSettingVal.trim()] };
       updateDropdowns(next);
       setNewSettingVal("");
@@ -431,32 +530,44 @@ export default function App() {
   };
 
   const filteredRecords = records.filter(r => r.type === activeTab).sort((a,b) => b.timestamp - a.timestamp);
-const addManpower = () => {
-    if (!tempManpower.role) return;
-    setFormData({
-      ...formData,
-      manpower: [...(formData.manpower || []), tempManpower]
-    });
-    setTempManpower({ role: '', quantity: 1 });
-  };
+
+  const addManpower = () => {
+  if (!tempManpower.role) return;
+  setFormData({
+    ...formData,
+    manpower: [tempManpower, ...(formData.manpower || [])]  // අලුත් එක ඉහළට
+  });
+  setTempManpower({ role: '', quantity: 1 });
+};
 
   const addMachinery = () => {
-    if (!tempMachinery.type) return;
-    setFormData({
-      ...formData,
-      machinery: [...(formData.machinery || []), { type: tempMachinery.type, hours: tempMachinery.hours }]
-    });
-    setTempMachinery({ type: '', hours: 1, startTime: getCurrentTime(), endTime: getCurrentTime() });
-  };
+  if (!tempMachinery.type) return;
+  setFormData({
+    ...formData,
+    machinery: [{ 
+      type: tempMachinery.type, 
+      hours: tempMachinery.hours,
+      startTime: tempMachinery.startTime,
+      endTime: tempMachinery.endTime 
+    }, ...(formData.machinery || [])]  // අලුත් එක ඉහළට
+  });
+  setTempMachinery({ 
+    type: '', 
+    hours: 1, 
+    startTime: formData.startTime || getCurrentTime(), 
+    endTime: formData.endTime || getCurrentTime() 
+  });
+};
 
   const addMaterial = () => {
-    if (!tempMaterial.name) return;
-    setFormData({
-      ...formData,
-      materials: [...(formData.materials || []), tempMaterial]
-    });
-    setTempMaterial({ name: '', quantity: 1, unit: 'nos' });
-  };
+  if (!tempMaterial.name) return;
+  setFormData({
+    ...formData,
+    materials: [tempMaterial, ...(formData.materials || [])]  // අලුත් එක ඉහළට
+  });
+  setTempMaterial({ name: '', quantity: 1, unit: 'nos' });
+};
+
   const steps = [
     { title: "Task", icon: <Layers size={14} /> },
     { title: "Staff", icon: <HardHat size={14} /> },
@@ -700,11 +811,20 @@ const addManpower = () => {
                 <div className="space-y-4 animate-in slide-in-from-bottom-2">
                   <div className={`p-5 bg-slate-900/50 border ${themeBorder}/20 rounded-3xl shadow-xl transition-colors`}>
                     <p className={`text-[9px] font-black ${themeText} uppercase tracking-widest mb-2`}>Add New Item</p>
-                    {settingsCategory === 'Activities' ? (
+                    {settingsCategory === 'Activities' || settingsCategory === 'Materials' ? (
                       <div className="space-y-2">
-                         <input type="text" placeholder="BOQ Item (e.g. 3.2)" value={newActivity.boq} onChange={e => setNewActivity({...newActivity, boq: e.target.value})} className="w-full bg-black/40 p-3 rounded-xl text-xs font-bold text-white outline-none" />
-                         <input type="text" placeholder="Activity Code" value={newActivity.code} onChange={e => setNewActivity({...newActivity, code: e.target.value})} className="w-full bg-black/40 p-3 rounded-xl text-xs font-bold text-white outline-none" />
-                         <input type="text" placeholder="Description" value={newActivity.desc} onChange={e => setNewActivity({...newActivity, desc: e.target.value})} className="w-full bg-black/40 p-3 rounded-xl text-xs font-bold text-white outline-none" />
+                        {settingsCategory === 'Activities' ? (
+                          <>
+                            <input type="text" placeholder="BOQ Item (e.g. 3.2)" value={newActivity.boq} onChange={e => setNewActivity({...newActivity, boq: e.target.value})} className="w-full bg-black/40 p-3 rounded-xl text-xs font-bold text-white outline-none" />
+                            <input type="text" placeholder="Activity Code" value={newActivity.code} onChange={e => setNewActivity({...newActivity, code: e.target.value})} className="w-full bg-black/40 p-3 rounded-xl text-xs font-bold text-white outline-none" />
+                            <input type="text" placeholder="Description" value={newActivity.desc} onChange={e => setNewActivity({...newActivity, desc: e.target.value})} className="w-full bg-black/40 p-3 rounded-xl text-xs font-bold text-white outline-none" />
+                          </>
+                        ) : (
+                          <>
+                            <input type="text" placeholder="Material Name" value={newMaterial.name} onChange={e => setNewMaterial({...newMaterial, name: e.target.value})} className="w-full bg-black/40 p-3 rounded-xl text-xs font-bold text-white outline-none" />
+                            <input type="text" placeholder="Default Unit (e.g. kg)" value={newMaterial.unit} onChange={e => setNewMaterial({...newMaterial, unit: e.target.value})} className="w-full bg-black/40 p-3 rounded-xl text-xs font-bold text-white outline-none" />
+                          </>
+                        )}
                       </div>
                     ) : (
                       <input type="text" placeholder={`Enter ${settingsCategory} Name`} value={newSettingVal} onChange={e => setNewSettingVal(e.target.value)} className="w-full bg-black/40 p-3 rounded-xl text-xs font-bold text-white outline-none" />
@@ -715,17 +835,24 @@ const addManpower = () => {
                   </div>
 
                   <div className="space-y-2 mt-6">
-                    {(settingsCategory === 'Activities' ? dropdowns.activities : (dropdowns as any)[settingsCategory === 'Machinery' ? 'machineryTypes' : (settingsCategory === 'Materials' ? 'materials' : 'manpowerRoles')]).map((item: any, idx: number) => (
+                    {(settingsCategory === 'Activities' ? dropdowns.activities : 
+                      (settingsCategory === 'Materials' ? dropdowns.materials : 
+                      (dropdowns as any)[settingsCategory === 'Machinery' ? 'machineryTypes' : 'manpowerRoles'])).map((item: any, idx: number) => (
                       <div key={idx} className="p-4 bg-black/20 border border-white/5 rounded-[1.5rem] flex items-center justify-between">
                         <div className="pr-4">
-                           {typeof item === 'string' ? (
-                             <p className="text-[11px] font-bold text-slate-300">{item}</p>
-                           ) : (
-                             <>
-                               <p className={`text-[8px] font-black ${themeText} uppercase`}>{item.boqItem}</p>
-                               <p className="text-[11px] font-bold text-slate-300 leading-tight">{item.description}</p>
-                             </>
-                           )}
+                          {typeof item === 'string' ? (
+                            <p className="text-[11px] font-bold text-slate-300">{item}</p>
+                          ) : 'boqItem' in item ? (
+                            <>
+                              <p className={`text-[8px] font-black ${themeText} uppercase`}>{item.boqItem}</p>
+                              <p className="text-[11px] font-bold text-slate-300 leading-tight">{item.description}</p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="text-[11px] font-bold text-slate-300 leading-tight">{item.name}</p>
+                              <p className={`text-[8px] font-black ${themeText} uppercase`}>Unit: {item.unit}</p>
+                            </>
+                          )}
                         </div>
                         <button onClick={() => {
                           const key = settingsCategory === 'Activities' ? 'activities' : (settingsCategory === 'Machinery' ? 'machineryTypes' : (settingsCategory === 'Materials' ? 'materials' : 'manpowerRoles'));
@@ -768,7 +895,10 @@ const addManpower = () => {
               </div>
 
               <div className="flex-1 overflow-y-auto p-6">
-                {/* STEP 0: TASK DETAILS */}
+                
+
+{/* STEP 0: TASK DETAILS */}
+
                 {currentStep === 0 && (
                   <div className="space-y-4 animate-in slide-in-from-right">
                     <div className="grid grid-cols-2 gap-3">
@@ -782,7 +912,42 @@ const addManpower = () => {
                       </div>
                     </div>
 
-                    <SmartSelect options={dropdowns.activities} value={formData.activity || ''} onChange={(val, extra) => { setFormData({...formData, activity: val, boqItem: extra?.boqItem, activityCode: extra?.activityCode}); }} placeholder="Search activity..." label="Activity Description" autoFocus themeColor={themeColor}/>
+                    <SmartSelect
+  options={dropdowns.activities}
+  value={formData.activity || ''}
+  onChange={(val, extra) => {
+   console.log("Selected activity:", val);
+    setFormData({
+      ...formData,
+      activity: val,
+      boqItem: extra?.boqItem || '',      // auto fill BOQ
+      activityCode: extra?.activityCode || ''  // auto fill code
+    });
+  }}
+  placeholder="Search activity..."
+  label="Activity Description"
+  // autoFocus={true}
+  themeColor={themeColor}
+/>
+
+{formData.activity && (
+  <div className="mt-4 p-4 bg-slate-900/30 border border-slate-700/50 rounded-2xl">
+    <label className="block text-[10px] font-black text-slate-300 mb-2 ml-1 uppercase tracking-[0.15em]">
+      Additional Note / Location / Description
+    </label>
+    <input
+      type="text"
+      value={formData.activityNote || ''}
+      onChange={(e) => setFormData({ ...formData, activityNote: e.target.value })}
+      placeholder=" Culvert | Retaining Wall | Drain | ect."
+      className="w-full bg-slate-800 border-2 border-slate-700/50 p-3 rounded-2xl focus:border-blue-500/50 outline-none transition-all font-bold text-slate-100 text-sm placeholder:text-slate-600"
+    />
+    <p className="text-[9px] text-slate-500 mt-2 ml-1 italic">
+      Add specific details of activity
+    </p>
+  </div>
+)}
+
 
                     <div className="grid grid-cols-3 gap-3">
                       <div>
@@ -816,6 +981,7 @@ const addManpower = () => {
                   </div>
                 )}
 
+              
 {/* STEP 1: MANPOWER */}
                 {currentStep === 1 && (
                   <div className="space-y-4 animate-in slide-in-from-right">
@@ -825,30 +991,58 @@ const addManpower = () => {
                       <div key={idx} className="p-4 bg-slate-900/50 border border-white/5 rounded-2xl">
                         <div className="flex items-center justify-between mb-3">
                           <p className="text-sm font-bold text-white">{mp.role}</p>
-                          <button onClick={() => setFormData({...formData, manpower: (formData.manpower || []).filter((_, i) => i !== idx)})} className="p-2 text-red-500 bg-white/5 rounded-xl hover:bg-red-600 hover:text-white transition-all">
+                          <button 
+                            type="button"
+                            onClick={() => {
+                              const updated = (formData.manpower || []).filter((_, i) => i !== idx);
+                              setFormData({...formData, manpower: updated});
+                            }} 
+                            className="p-2 text-red-500 bg-white/5 rounded-xl hover:bg-red-600 hover:text-white transition-all"
+                          >
                             <Trash2 size={16}/>
                           </button>
                         </div>
                         <div className="flex items-center gap-2">
-                          <button onClick={() => {
-                            const updated = [...(formData.manpower || [])];
-                            if (updated[idx].quantity > 1) updated[idx].quantity -= 1;
-                            setFormData({...formData, manpower: updated});
-                          }} className="w-10 h-10 bg-slate-800 border border-slate-700 rounded-xl flex items-center justify-center text-white font-black hover:bg-slate-700 transition-all">-</button>
-                          <input type="number" value={mp.quantity} onChange={(e) => {
-                            const updated = [...(formData.manpower || [])];
-                            updated[idx].quantity = parseInt(e.target.value) || 1;
-                            setFormData({...formData, manpower: updated});
-                          }} className="flex-1 bg-slate-800 border border-slate-700 p-2 rounded-xl text-center text-white font-bold text-lg outline-none" min="1"/>
-                          <button onClick={() => {
-                            const updated = [...(formData.manpower || [])];
-                            updated[idx].quantity += 1;
-                            setFormData({...formData, manpower: updated});
-                          }} className="w-10 h-10 bg-slate-800 border border-slate-700 rounded-xl flex items-center justify-center text-white font-black hover:bg-slate-700 transition-all">+</button>
+                          <button 
+                            type="button"
+                            onClick={() => {
+                              const updated = [...(formData.manpower || [])];
+                              if (updated[idx].quantity > 1) {
+                                updated[idx].quantity -= 1;
+                                setFormData({...formData, manpower: updated});
+                              }
+                            }} 
+                            className="w-10 h-10 bg-slate-800 border border-slate-700 rounded-xl flex items-center justify-center text-white font-black hover:bg-slate-700 transition-all"
+                          >
+                            -
+                          </button>
+                          <input 
+                            type="number" 
+                            value={mp.quantity} 
+                            onChange={(e) => {
+                              const updated = [...(formData.manpower || [])];
+                              updated[idx].quantity = parseInt(e.target.value) || 1;
+                              setFormData({...formData, manpower: updated});
+                            }} 
+                            className="flex-1 bg-slate-800 border border-slate-700 p-2 rounded-xl text-center text-white font-bold text-lg outline-none focus:border-blue-500" 
+                            min="1"
+                          />
+                          <button 
+                            type="button"
+                            onClick={() => {
+                              const updated = [...(formData.manpower || [])];
+                              updated[idx].quantity += 1;
+                              setFormData({...formData, manpower: updated});
+                            }} 
+                            className="w-10 h-10 bg-slate-800 border border-slate-700 rounded-xl flex items-center justify-center text-white font-black hover:bg-slate-700 transition-all"
+                          >
+                            +
+                          </button>
                         </div>
                       </div>
                     ))}
                     
+                    {/* Add new form */}
                     <div className="p-4 bg-white/5 rounded-2xl space-y-3">
                       <SmartSelect 
                         options={dropdowns.manpowerRoles} 
@@ -865,117 +1059,12 @@ const addManpower = () => {
                           onChange={(e) => setTempManpower({...tempManpower, quantity: parseInt(e.target.value) || 1})} 
                           className="flex-1 bg-slate-800 border border-slate-700 p-3 rounded-xl text-center text-white font-bold outline-none" 
                           placeholder="Quantity"
+                          min="1"
                         />
                         <button 
+                          type="button"
                           onClick={addManpower} 
-                          className={`px-6 ${themeBg} text-white rounded-xl font-black text-sm flex items-center gap-2`}
-                        >
-                          <Plus size={16}/> Add
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
- 
-{/* STEP 2: MACHINERY */}
-                {currentStep === 2 && (
-                  <div className="space-y-4 animate-in slide-in-from-right">
-                    <p className="text-xs font-bold text-slate-400 uppercase">Add Plant & Machinery</p>
-                    
-                    {(formData.machinery || []).map((mc, idx) => (
-                      <div key={idx} className="p-4 bg-slate-900/50 border border-white/5 rounded-2xl space-y-2">
-                        <div className="flex items-center justify-between">
-                          <p className="text-sm font-bold text-white">{mc.type}</p>
-                          <button onClick={() => setFormData({...formData, machinery: (formData.machinery || []).filter((_, i) => i !== idx)})} className="p-2 text-red-500 bg-white/5 rounded-xl hover:bg-red-600 hover:text-white transition-all">
-                            <Trash2 size={16}/>
-                          </button>
-                        </div>
-                        
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label className="text-[9px] text-slate-400 uppercase block mb-1">Start Time</label>
-                            <input 
-                              type="time" 
-                              value={(mc as any).startTime || formData.startTime || getCurrentTime()} 
-                              onChange={(e) => {
-                                const updated = [...(formData.machinery || [])];
-                                (updated[idx] as any).startTime = e.target.value;
-                                setFormData({...formData, machinery: updated});
-                              }} 
-                              className="w-full bg-slate-800 border border-slate-700 p-2 rounded-xl text-sm text-white outline-none" 
-                            />
-                          </div>
-                          <div>
-                            <label className="text-[9px] text-slate-400 uppercase block mb-1">End Time</label>
-                            <input 
-                              type="time" 
-                              value={(mc as any).endTime || formData.endTime || getCurrentTime()} 
-                              onChange={(e) => {
-                                const updated = [...(formData.machinery || [])];
-                                (updated[idx] as any).endTime = e.target.value;
-                                setFormData({...formData, machinery: updated});
-                              }} 
-                              className="w-full bg-slate-800 border border-slate-700 p-2 rounded-xl text-sm text-white outline-none" 
-                            />
-                          </div>
-                        </div>
-                        
-                        <div className="flex items-center gap-2">
-                          <button onClick={() => {
-                            const updated = [...(formData.machinery || [])];
-                            if (updated[idx].hours > 0.5) updated[idx].hours = Math.max(0.5, updated[idx].hours - 0.5);
-                            setFormData({...formData, machinery: updated});
-                          }} className="w-10 h-10 bg-slate-800 border border-slate-700 rounded-xl flex items-center justify-center text-white font-black hover:bg-slate-700 transition-all">-</button>
-                          <input type="number" value={mc.hours} onChange={(e) => {
-                            const updated = [...(formData.machinery || [])];
-                            updated[idx].hours = parseFloat(e.target.value) || 0.5;
-                            setFormData({...formData, machinery: updated});
-                          }} step="0.5" className="flex-1 bg-slate-800 border border-slate-700 p-2 rounded-xl text-center text-white font-bold text-lg outline-none" min="0.5"/>
-                          <span className="text-xs text-slate-500 font-black uppercase">hrs</span>
-                          <button onClick={() => {
-                            const updated = [...(formData.machinery || [])];
-                            updated[idx].hours += 0.5;
-                            setFormData({...formData, machinery: updated});
-                          }} className="w-10 h-10 bg-slate-800 border border-slate-700 rounded-xl flex items-center justify-center text-white font-black hover:bg-slate-700 transition-all">+</button>
-                        </div>
-                      </div>
-                    ))}
-                    
-                    <div className="p-4 bg-white/5 rounded-2xl space-y-3">
-                      <SmartSelect 
-                        options={dropdowns.machineryTypes} 
-                        value={tempMachinery.type} 
-                        onChange={(val) => setTempMachinery({...tempMachinery, type: val})} 
-                        placeholder="Select machinery..." 
-                        label="Add Machinery Type" 
-                        themeColor={themeColor}
-                      />
-                      <div className="grid grid-cols-2 gap-2">
-                        <input 
-                          type="time" 
-                          value={tempMachinery.startTime} 
-                          onChange={(e) => setTempMachinery({...tempMachinery, startTime: e.target.value})} 
-                          className="bg-slate-800 border border-slate-700 p-2 rounded-xl text-sm text-white" 
-                        />
-                        <input 
-                          type="time" 
-                          value={tempMachinery.endTime} 
-                          onChange={(e) => setTempMachinery({...tempMachinery, endTime: e.target.value})} 
-                          className="bg-slate-800 border border-slate-700 p-2 rounded-xl text-sm text-white" 
-                        />
-                      </div>
-                      <div className="flex gap-2">
-                        <input 
-                          type="number" 
-                          step="0.5" 
-                          value={tempMachinery.hours} 
-                          onChange={(e) => setTempMachinery({...tempMachinery, hours: parseFloat(e.target.value) || 1})} 
-                          className="flex-1 bg-slate-800 border border-slate-700 p-3 rounded-xl text-center text-white font-bold" 
-                          placeholder="Hours"
-                        />
-                        <button 
-                          onClick={addMachinery} 
-                          className={`px-6 ${themeBg} text-white rounded-xl font-black text-sm flex items-center gap-2`}
+                          className={`px-6 ${themeBg} text-white rounded-xl font-black text-sm flex items-center gap-2 hover:opacity-90 transition-all`}
                         >
                           <Plus size={16}/> Add
                         </button>
@@ -984,76 +1073,259 @@ const addManpower = () => {
                   </div>
                 )}
 
+
+{/* STEP 2: MACHINERY */}
+{currentStep === 2 && (
+  <div className="space-y-4 animate-in slide-in-from-right">
+    <p className="text-xs font-bold text-slate-400 uppercase">Add Plant & Machinery</p>
+
+    {/* Machinery list – reversedIdx ඉවත් කරලා normal idx use කරලා */}
+    {(formData.machinery || []).map((mc, idx) => (
+      <div key={idx} className="p-4 bg-slate-900/50 border border-white/5 rounded-2xl space-y-2">
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-bold text-white">{mc.type}</p>
+          <button
+            onClick={() => {
+              setFormData(prev => {
+                const updated = [...(prev.machinery || [])];
+                updated.splice(idx, 1);  // idx use කරලා delete කරන්න
+                return { ...prev, machinery: updated };
+              });
+            }}
+            className="p-2 text-red-500 bg-white/5 rounded-xl hover:bg-red-600 hover:text-white transition-all"
+          >
+            <Trash2 size={16}/>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="text-[9px] text-slate-400 uppercase block mb-1">Start Time</label>
+            <input
+              type="time"
+              value={mc.startTime || formData.startTime || getCurrentTime()}
+              onChange={(e) => {
+                setFormData(prev => {
+                  const updated = [...(prev.machinery || [])];
+                  updated[idx].startTime = e.target.value;
+                  return { ...prev, machinery: updated };
+                });
+              }}
+              className="w-full bg-slate-800 border border-slate-700 p-2 rounded-xl text-sm text-white outline-none"
+            />
+          </div>
+          <div>
+            <label className="text-[9px] text-slate-400 uppercase block mb-1">End Time</label>
+            <input
+              type="time"
+              value={mc.endTime || formData.endTime || getCurrentTime()}
+              onChange={(e) => {
+                setFormData(prev => {
+                  const updated = [...(prev.machinery || [])];
+                  updated[idx].endTime = e.target.value;
+                  return { ...prev, machinery: updated };
+                });
+              }}
+              className="w-full bg-slate-800 border border-slate-700 p-2 rounded-xl text-sm text-white outline-none"
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => {
+              setFormData(prev => {
+                const updated = [...(prev.machinery || [])];
+                if (updated[idx].hours > 0.5) updated[idx].hours = Math.max(0.5, updated[idx].hours - 0.5);
+                return { ...prev, machinery: updated };
+              });
+            }}
+            className="w-10 h-10 bg-slate-800 border border-slate-700 rounded-xl flex items-center justify-center text-white font-black hover:bg-slate-700 transition-all"
+          >
+            -
+          </button>
+          <input
+            type="number"
+            value={mc.hours}
+            onChange={(e) => {
+              setFormData(prev => {
+                const updated = [...(prev.machinery || [])];
+                updated[idx].hours = parseFloat(e.target.value) || 0.5;
+                return { ...prev, machinery: updated };
+              });
+            }}
+            step="0.5"
+            className="flex-1 bg-slate-800 border border-slate-700 p-2 rounded-xl text-center text-white font-bold text-lg outline-none"
+            min="0.5"
+          />
+          <span className="text-xs text-slate-500 font-black uppercase">hrs</span>
+          <button
+            onClick={() => {
+              setFormData(prev => {
+                const updated = [...(prev.machinery || [])];
+                updated[idx].hours += 0.5;
+                return { ...prev, machinery: updated };
+              });
+            }}
+            className="w-10 h-10 bg-slate-800 border border-slate-700 rounded-xl flex items-center justify-center text-white font-black hover:bg-slate-700 transition-all"
+          >
+            +
+          </button>
+        </div>
+      </div>
+    ))}
+
+    {/* Add new machinery form */}
+    <div className="p-4 bg-white/5 rounded-2xl space-y-3">
+      <SmartSelect
+        options={dropdowns.machineryTypes}
+        value={tempMachinery.type}
+        onChange={(val) => setTempMachinery({...tempMachinery, type: val})}
+        placeholder="Select machinery..."
+        label="Add Machinery Type"
+        themeColor={themeColor}
+      />
+      <div className="grid grid-cols-2 gap-2">
+        <input
+          type="time"
+          value={tempMachinery.startTime}
+          onChange={(e) => setTempMachinery({...tempMachinery, startTime: e.target.value})}
+          className="bg-slate-800 border border-slate-700 p-2 rounded-xl text-sm text-white"
+        />
+        <input
+          type="time"
+          value={tempMachinery.endTime}
+          onChange={(e) => setTempMachinery({...tempMachinery, endTime: e.target.value})}
+          className="bg-slate-800 border border-slate-700 p-2 rounded-xl text-sm text-white"
+        />
+      </div>
+      <div className="flex gap-2">
+        <input
+          type="number"
+          step="0.5"
+          value={tempMachinery.hours}
+          onChange={(e) => setTempMachinery({...tempMachinery, hours: parseFloat(e.target.value) || 1})}
+          className="flex-1 bg-slate-800 border border-slate-700 p-3 rounded-xl text-center text-white font-bold"
+          placeholder="Hours"
+        />
+        <button
+          onClick={addMachinery}
+          className={`px-6 ${themeBg} text-white rounded-xl font-black text-sm flex items-center gap-2`}
+        >
+          <Plus size={16}/> Add
+        </button>
+      </div>
+    </div>
+  </div>
+)}
+
 {/* STEP 3: MATERIALS */}
-                {currentStep === 3 && (
-                  <div className="space-y-4 animate-in slide-in-from-right">
-                    <p className="text-xs font-bold text-slate-400 uppercase">Add Materials Used</p>
-                    
-                    {(formData.materials || []).map((mt, idx) => (
-                      <div key={idx} className="p-4 bg-slate-900/50 border border-white/5 rounded-2xl">
-                        <div className="flex items-center justify-between mb-3">
-                          <div className="flex-1">
-                            <p className="text-sm font-bold text-white">{mt.name}</p>
-                            <p className="text-xs text-slate-400">{mt.unit}</p>
-                          </div>
-                          <button onClick={() => setFormData({...formData, materials: (formData.materials || []).filter((_, i) => i !== idx)})} className="p-2 text-red-500 bg-white/5 rounded-xl hover:bg-red-600 hover:text-white transition-all">
-                            <Trash2 size={16}/>
-                          </button>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <button onClick={() => {
-                            const updated = [...(formData.materials || [])];
-                            if (updated[idx].quantity > 1) updated[idx].quantity -= 1;
-                            setFormData({...formData, materials: updated});
-                          }} className="w-10 h-10 bg-slate-800 border border-slate-700 rounded-xl flex items-center justify-center text-white font-black hover:bg-slate-700 transition-all">-</button>
-                          <input type="number" value={mt.quantity} onChange={(e) => {
-                            const updated = [...(formData.materials || [])];
-                            updated[idx].quantity = parseFloat(e.target.value) || 1;
-                            setFormData({...formData, materials: updated});
-                          }} className="flex-1 bg-slate-800 border border-slate-700 p-2 rounded-xl text-center text-white font-bold text-lg outline-none" min="1"/>
-                          <button onClick={() => {
-                            const updated = [...(formData.materials || [])];
-                            updated[idx].quantity += 1;
-                            setFormData({...formData, materials: updated});
-                          }} className="w-10 h-10 bg-slate-800 border border-slate-700 rounded-xl flex items-center justify-center text-white font-black hover:bg-slate-700 transition-all">+</button>
-                        </div>
-                      </div>
-                    ))}
-                    
-                    <div className="p-4 bg-white/5 rounded-2xl space-y-3">
-                      <SmartSelect 
-                        options={dropdowns.materials} 
-                        value={tempMaterial.name} 
-                        onChange={(val) => setTempMaterial({...tempMaterial, name: val})} 
-                        placeholder="Select material..." 
-                        label="Add Material" 
-                        themeColor={themeColor}
-                      />
-                      <div className="flex gap-2">
-                        <input 
-                          type="number" 
-                          value={tempMaterial.quantity} 
-                          onChange={(e) => setTempMaterial({...tempMaterial, quantity: parseFloat(e.target.value) || 1})} 
-                          className="flex-1 bg-slate-800 border border-slate-700 p-3 rounded-xl text-center text-white font-bold" 
-                          placeholder="Quantity"
-                        />
-                        <input 
-                          type="text" 
-                          value={tempMaterial.unit} 
-                          onChange={(e) => setTempMaterial({...tempMaterial, unit: e.target.value})} 
-                          className="w-24 bg-slate-800 border border-slate-700 p-3 rounded-xl text-center text-white font-bold" 
-                          placeholder="Unit"
-                        />
-                        <button 
-                          onClick={addMaterial} 
-                          className={`px-6 ${themeBg} text-white rounded-xl font-black text-sm flex items-center gap-2`}
-                        >
-                          <Plus size={16}/> Add
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
+{currentStep === 3 && (
+  <div className="space-y-4 animate-in slide-in-from-right">
+    <p className="text-xs font-bold text-slate-400 uppercase">Add Materials Used</p>
+
+    {(formData.materials || []).map((mt, idx) => (
+      <div key={idx} className="p-4 bg-slate-900/50 border border-white/5 rounded-2xl">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex-1">
+            <p className="text-sm font-bold text-white">{mt.name}</p>
+            <p className="text-xs text-slate-400">{mt.unit}</p>
+          </div>
+          <button
+            onClick={() => {
+              setFormData(prev => {
+                const updated = [...(prev.materials || [])];
+                updated.splice(idx, 1);  // reversedIdx වෙනුවට idx use කරන්න
+                return { ...prev, materials: updated };
+              });
+            }}
+            className="p-2 text-red-500 bg-white/5 rounded-xl hover:bg-red-600 hover:text-white transition-all"
+          >
+            <Trash2 size={16}/>
+          </button>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => {
+              setFormData(prev => {
+                const updated = [...(prev.materials || [])];
+                if (updated[idx].quantity > 1) updated[idx].quantity -= 1;
+                return { ...prev, materials: updated };
+              });
+            }}
+            className="w-10 h-10 bg-slate-800 border border-slate-700 rounded-xl flex items-center justify-center text-white font-black hover:bg-slate-700 transition-all"
+          >
+            -
+          </button>
+          <input
+            type="number"
+            value={mt.quantity}
+            onChange={(e) => {
+              setFormData(prev => {
+                const updated = [...(prev.materials || [])];
+                updated[idx].quantity = parseFloat(e.target.value) || 1;
+                return { ...prev, materials: updated };
+              });
+            }}
+            className="flex-1 bg-slate-800 border border-slate-700 p-2 rounded-xl text-center text-white font-bold text-lg outline-none"
+            min="1"
+          />
+          <button
+            onClick={() => {
+              setFormData(prev => {
+                const updated = [...(prev.materials || [])];
+                updated[idx].quantity += 1;
+                return { ...prev, materials: updated };
+              });
+            }}
+            className="w-10 h-10 bg-slate-800 border border-slate-700 rounded-xl flex items-center justify-center text-white font-black hover:bg-slate-700 transition-all"
+          >
+            +
+          </button>
+        </div>
+      </div>
+    ))}
+
+    <div className="p-4 bg-white/5 rounded-2xl space-y-3">
+      <SmartSelect
+        options={dropdowns.materials as {name: string, unit: string}[]}
+        value={tempMaterial.name}
+        onChange={(val, extra) => {
+          setTempMaterial({
+            ...tempMaterial,
+            name: val,
+            unit: (extra as {name: string, unit: string})?.unit || 'Nr'
+          });
+        }}
+        placeholder="Select material..."
+        label="Add Material"
+        themeColor={themeColor}
+      />
+      <div className="flex gap-2">
+        <input
+          type="number"
+          value={tempMaterial.quantity}
+          onChange={(e) => setTempMaterial({...tempMaterial, quantity: parseFloat(e.target.value) || 1})}
+          className="flex-1 bg-slate-800 border border-slate-700 p-3 rounded-xl text-center text-white font-bold"
+          placeholder="Quantity"
+        />
+        <input
+          type="text"
+          value={tempMaterial.unit}
+          onChange={(e) => setTempMaterial({...tempMaterial, unit: e.target.value})}
+          className="w-24 bg-slate-800 border border-slate-700 p-3 rounded-xl text-center text-white font-bold"
+          placeholder="Unit"
+        />
+        <button
+          onClick={addMaterial}
+          className={`px-6 ${themeBg} text-white rounded-xl font-black text-sm flex items-center gap-2`}
+        >
+          <Plus size={16}/> Add
+        </button>
+      </div>
+    </div>
+  </div>
+)}
 
                 {/* STEP 4: REVIEW */}
                 {currentStep === 4 && (
@@ -1131,52 +1403,64 @@ const addManpower = () => {
                 <p className="text-sm font-bold text-slate-500 uppercase">No {activeTab} records yet</p>
               </div>
             ) : (
-              <div className="space-y-3">
-                {filteredRecords.map(record => (
-                  <div key={record.id} className={`bg-slate-800/80 border ${record.status === 'submitted' ? 'border-emerald-500/20' : 'border-white/5'} rounded-[2rem] p-5 shadow-xl transition-all ${record.id === lastAddedId ? 'ring-2 ring-blue-500/50' : ''}`}>
-                    <div className="flex items-start justify-between mb-3">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          {record.status === 'submitted' && <CloudSync size={12} className="text-emerald-400"/>}
-                          <span className="text-[8px] font-black text-slate-500 uppercase tracking-widest">{record.date}</span>
-                        </div>
-                        <h3 className="text-sm font-black text-white leading-tight mb-1">{record.activity}</h3>
-                        <p className="text-[9px] text-slate-400 font-bold uppercase">By {record.userName}</p>
-                      </div>
-                      <div className="flex gap-2">
-                        {activeTab === 'Programme' && (
-                          <button onClick={() => handleConvertToProgress(record)} className="p-2 bg-blue-600/10 text-blue-400 rounded-xl hover:bg-blue-600 hover:text-white transition-all">
-                            <ArrowRight size={16}/>
-                          </button>
-                        )}
-                        <button onClick={() => setConfirmingId(record.id)} className="p-2 bg-white/5 text-red-500 rounded-xl hover:bg-red-600 hover:text-white transition-all">
-                          <Trash2 size={16}/>
-                        </button>
-                      </div>
-                    </div>
-                    
-                    <div className="grid grid-cols-2 gap-2 text-[10px]">
-                      <div className="flex items-center gap-2">
-                        <MapPin size={12} className="text-slate-500"/>
-                        <span className="font-bold text-slate-300">{record.startChainage} - {record.endChainage}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Clock size={12} className="text-slate-500"/>
-                        <span className="font-bold text-slate-300">{record.startTime} - {record.endTime}</span>
-                      </div>
-                    </div>
-                    
-                    {(record.machinery?.length > 0 || record.manpower?.length > 0 || record.materials?.length > 0) && (
-                      <div className="mt-3 pt-3 border-t border-white/5 flex gap-4 text-[9px]">
-                        {record.machinery?.length > 0 && <div className="flex items-center gap-1"><Truck size={10} className="text-amber-400"/><span className="font-bold text-slate-400">{record.machinery.length}</span></div>}
-                        {record.manpower?.length > 0 && <div className="flex items-center gap-1"><HardHat size={10} className="text-orange-400"/><span className="font-bold text-slate-400">{record.manpower.length}</span></div>}
-                        {record.materials?.length > 0 && <div className="flex items-center gap-1"><Box size={10} className="text-emerald-400"/><span className="font-bold text-slate-400">{record.materials.length}</span></div>}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+
+
+<div className="space-y-3">
+  {filteredRecords.map(record => (
+    <div
+      key={record.id}
+      className={`bg-slate-800/80 border ${record.status === 'submitted' ? 'border-emerald-500/20' : 'border-white/5'} rounded-[2rem] p-5 shadow-xl transition-all ${record.id === lastAddedId ? 'ring-2 ring-blue-500/50' : ''}`}
+    >
+      <div className="flex items-start justify-between mb-3">
+        <div className="flex-1">
+          <div className="flex items-center gap-2 mb-1">
+            {record.status === 'submitted' && <CloudSync size={12} className="text-emerald-400"/>}
+            <span className="text-[8px] font-black text-slate-500 uppercase tracking-widest">{record.date}</span>
+          </div>
+          <h3 className="text-sm font-black text-white leading-tight mb-1">{record.activity}</h3>
+          {record.activityNote && (
+            <p className="text-[9px] text-slate-400 italic mt-1 leading-snug">
+              {record.activityNote}
+            </p>
+          )}
+          <p className="text-[9px] text-slate-400 font-bold uppercase">By {record.userName}</p>
+        </div>
+        <div className="flex gap-2">
+          {activeTab === 'Programme' && (
+            <button onClick={() => handleConvertToProgress(record)} className="p-2 bg-blue-600/10 text-blue-400 rounded-xl hover:bg-blue-600 hover:text-white transition-all">
+              <ArrowRight size={16}/>
+            </button>
+          )}
+          <button onClick={() => setConfirmingId(record.id)} className="p-2 bg-white/5 text-red-500 rounded-xl hover:bg-red-600 hover:text-white transition-all">
+            <Trash2 size={16}/>
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 text-[10px]">
+        <div className="flex items-center gap-2">
+          <MapPin size={12} className="text-slate-500"/>
+          <span className="font-bold text-slate-300">{record.startChainage} - {record.endChainage}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Clock size={12} className="text-slate-500"/>
+          <span className="font-bold text-slate-300">{record.startTime} - {record.endTime}</span>
+        </div>
+      </div>
+
+      {(record.machinery?.length > 0 || record.manpower?.length > 0 || record.materials?.length > 0) && (
+        <div className="mt-3 pt-3 border-t border-white/5 flex gap-4 text-[9px]">
+          {record.machinery?.length > 0 && <div className="flex items-center gap-1"><Truck size={10} className="text-amber-400"/><span className="font-bold text-slate-400">{record.machinery.length}</span></div>}
+          {record.manpower?.length > 0 && <div className="flex items-center gap-1"><HardHat size={10} className="text-orange-400"/><span className="font-bold text-slate-400">{record.manpower.length}</span></div>}
+          {record.materials?.length > 0 && <div className="flex items-center gap-1"><Box size={10} className="text-emerald-400"/><span className="font-bold text-slate-400">{record.materials.length}</span></div>}
+        </div>
+      )}
+    </div>
+  ))}
+</div>  
+
+
+          )}
           </div>
         )}
       </main>
@@ -1184,9 +1468,9 @@ const addManpower = () => {
       {!isSettingsOpen && !isAdding && (
         <div className="fixed bottom-0 left-0 right-0 bg-slate-800/95 backdrop-blur-xl border-t border-white/5 p-4">
           <div className="max-w-xl mx-auto flex gap-3">
-            <button onClick={() => setIsAdding(true)} className={`flex-1 ${themeBg} text-white py-4 rounded-[1.5rem] font-black text-xs uppercase tracking-widest shadow-2xl flex items-center justify-center gap-2 transition-all`}>
-              <Plus size={18}/> New Entry
-            </button>
+	<button onClick={() => { resetForm(); setIsAdding(true); }} className={`flex-1 ${themeBg} text-white py-4 	rounded-[1.5rem] font-black text-xs uppercase tracking-widest shadow-2xl flex items-center justify-center 	gap-2 transition-all`}>
+  	<Plus size={18}/> New Entry
+	</button>
             <button onClick={() => handleCloudSubmit()} disabled={isSubmitting} className="px-6 bg-emerald-600 text-white py-4 rounded-[1.5rem] font-black text-xs uppercase tracking-widest shadow-2xl flex items-center justify-center gap-2 transition-all disabled:opacity-50">
               {isSubmitting ? <Loader2 size={18} className="animate-spin"/> : <CloudSync size={18}/>}
             </button>
